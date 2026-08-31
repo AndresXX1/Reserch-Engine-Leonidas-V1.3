@@ -1,0 +1,64 @@
+# =========================
+# Python
+# =========================
+
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+ENV/
+
+# =========================
+# Variables de entorno
+# =========================
+
+.env
+.env.*
+!.env.example
+
+# =========================
+# Node / React
+# =========================
+
+node_modules/
+dist/
+build/
+
+# =========================
+# IDE / Editor
+# =========================
+
+.vscode/
+.idea/
+
+# =========================
+# Sistema operativo
+# =========================
+
+.DS_Store
+Thumbs.db
+
+# =========================
+# Python / herramientas
+# =========================
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# =========================
+# Logs
+# =========================
+
+*.log
+
+# =========================
+# Archivos temporales
+# =========================
+
+*.tmp
+*.temp
