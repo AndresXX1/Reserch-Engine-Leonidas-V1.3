@@ -4,8 +4,8 @@ from typing import List, Optional, Dict, Any
 from pydantic import BaseModel
 from datetime import datetime
 from app.core.database import get_db
-from app.models.models import Research, Asset
-from app.services.research_engine import run_research, build_chart_data
+from app.models.models import Research, Asset, RobustnessRun
+from app.services.research_engine import run_research, build_chart_data, run_robustness
 
 router = APIRouter(prefix="/research", tags=["research"])
 
@@ -136,3 +136,106 @@ def delete_research(research_id: int, db: Session = Depends(get_db)):
     db.delete(r)
     db.commit()
     return {"deleted": research_id}
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# ROBUSTEZ: la misma condición corrida en varios activos/timeframes, para
+# ver si el patrón se sostiene en general o es específico de un solo
+# recorte de datos.
+# ─────────────────────────────────────────────────────────────────────────
+
+class RobustnessCreate(BaseModel):
+    name: str
+    asset_ids: List[int]
+    timeframes: List[str]
+    period_start: str
+    period_end: str
+    conditions: List[ConditionSchema]
+    horizons: List[int]
+    mode: str = "event"
+
+
+class RobustnessOut(BaseModel):
+    id: int
+    name: str
+    conditions: List[Dict]
+    horizons: List[int]
+    mode: str
+    period_start: datetime
+    period_end: datetime
+    asset_ids: List[int]
+    timeframes: List[str]
+    per_asset_results: Optional[List[Dict]] = None
+    summary: Optional[Dict] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+@router.post("/robustness/run", response_model=RobustnessOut)
+def run_robustness_endpoint(data: RobustnessCreate, db: Session = Depends(get_db)):
+    if not data.asset_ids or not data.timeframes:
+        raise HTTPException(status_code=400, detail="Hace falta al menos un activo y un timeframe.")
+
+    for asset_id in data.asset_ids:
+        if not db.query(Asset).filter(Asset.id == asset_id).first():
+            raise HTTPException(status_code=404, detail=f"Asset {asset_id} no encontrado.")
+
+    conditions_dict = [c.model_dump(exclude_none=True) for c in data.conditions]
+
+    result = run_robustness(
+        db=db,
+        asset_ids=data.asset_ids,
+        timeframes=data.timeframes,
+        period_start=data.period_start,
+        period_end=data.period_end,
+        conditions=conditions_dict,
+        horizons=data.horizons,
+        mode=data.mode,
+    )
+
+    run = RobustnessRun(
+        name=data.name,
+        conditions=conditions_dict,
+        horizons=data.horizons,
+        mode=data.mode,
+        period_start=datetime.fromisoformat(data.period_start),
+        period_end=datetime.fromisoformat(data.period_end),
+        asset_ids=data.asset_ids,
+        timeframes=data.timeframes,
+        per_asset_results=result["per_asset_results"],
+        summary=result["summary"],
+    )
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+@router.get("/robustness/runs", response_model=List[RobustnessOut])
+def list_robustness_runs(db: Session = Depends(get_db), limit: int = 100):
+    return (
+        db.query(RobustnessRun)
+        .order_by(RobustnessRun.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+
+
+@router.get("/robustness/runs/{run_id}", response_model=RobustnessOut)
+def get_robustness_run(run_id: int, db: Session = Depends(get_db)):
+    r = db.query(RobustnessRun).filter(RobustnessRun.id == run_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Corrida de robustez no encontrada.")
+    return r
+
+
+@router.delete("/robustness/runs/{run_id}")
+def delete_robustness_run(run_id: int, db: Session = Depends(get_db)):
+    r = db.query(RobustnessRun).filter(RobustnessRun.id == run_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Corrida de robustez no encontrada.")
+    db.delete(r)
+    db.commit()
+    return {"deleted": run_id}

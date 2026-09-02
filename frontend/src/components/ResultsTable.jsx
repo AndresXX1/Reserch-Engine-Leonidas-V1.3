@@ -20,9 +20,35 @@ function HeatBar({ value, max = 100, color = '#4ADE80' }) {
   )
 }
 
+function SignificanceBadge({ significance }) {
+  if (!significance) return null
+  const { significant, insufficient_sample } = significance
+  if (insufficient_sample) {
+    return (
+      <span style={{
+        fontFamily: 'JetBrains Mono', fontSize: 9.5, padding: '2px 6px', borderRadius: 3,
+        background: '#1a1508', border: '1px solid #4a3a1a', color: '#D4A73B',
+      }} title="Menos de 30 casos: el test estadístico tiene poco poder, tratar el resultado con cautela.">
+        n bajo
+      </span>
+    )
+  }
+  return (
+    <span style={{
+      fontFamily: 'JetBrains Mono', fontSize: 9.5, padding: '2px 6px', borderRadius: 3,
+      background: significant ? '#0a1a0a' : '#12141c',
+      border: `1px solid ${significant ? '#1a4a1a' : '#2A3245'}`,
+      color: significant ? '#4ADE80' : '#6B7280',
+    }} title={`p(retorno)=${significance.p_value_mean_return} · p(%positivo)=${significance.p_value_positive_pct}`}>
+      {significant ? 'significativo' : 'no significativo'}
+    </span>
+  )
+}
+
 export default function ResultsTable({ outcomes, occurrences, totalOccurrences, mode }) {
   if (!outcomes) return null
   const horizons = Object.keys(outcomes)
+  const hasBaseline = horizons.some(h => outcomes[h]?.baseline)
 
   return (
     <div style={{ overflowX: 'auto' }}>
@@ -52,6 +78,12 @@ export default function ResultsTable({ outcomes, occurrences, totalOccurrences, 
         </div>
       </div>
 
+      {hasBaseline && (
+        <div style={{ marginBottom: 10, fontSize: 10.5, color: '#4A5568', fontFamily: 'JetBrains Mono' }}>
+          "Base" = qué pasa en promedio entrando en cualquier vela del mismo activo/período (sin la condición) — el punto de comparación para saber si la condición aporta algo real. "Lift" = condición − base.
+        </div>
+      )}
+
       <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'JetBrains Mono', fontSize: 13 }}>
         <thead>
           <tr style={{ borderBottom: '1px solid #2A3245' }}>
@@ -64,8 +96,15 @@ export default function ResultsTable({ outcomes, occurrences, totalOccurrences, 
         <tbody>
           {[
             { key: 'cases', label: 'Casos válidos', format: v => v },
-            { key: 'positive_pct', label: '% Positivo', format: v => (
-              <HeatBar value={v} max={100} color='#4ADE80' />
+            { key: 'positive_pct', label: '% Positivo', format: (v, o) => (
+              <div>
+                <HeatBar value={v} max={100} color='#4ADE80' />
+                {o?.significance?.ci_positive_pct_low != null && (
+                  <div style={{ fontSize: 9.5, color: '#4A5568', marginTop: 2 }}>
+                    IC95%: [{o.significance.ci_positive_pct_low}%, {o.significance.ci_positive_pct_high}%]
+                  </div>
+                )}
+              </div>
             )},
             { key: 'negative_pct', label: '% Negativo', format: v => (
               <HeatBar value={v} max={100} color='#F87171' />
@@ -103,12 +142,69 @@ export default function ResultsTable({ outcomes, occurrences, totalOccurrences, 
                   {outcomes[h]?.cases === 0 ? (
                     <span style={{ color: '#4A5568' }}>—</span>
                   ) : (
-                    outcomes[h]?.[row.key] != null ? row.format(outcomes[h][row.key]) : '—'
+                    outcomes[h]?.[row.key] != null ? row.format(outcomes[h][row.key], outcomes[h]) : '—'
                   )}
                 </td>
               ))}
             </tr>
           ))}
+
+          {hasBaseline && (
+            <>
+              <tr>
+                <td colSpan={horizons.length + 1} style={{ padding: '10px 16px 4px', fontSize: 10, color: '#4A5568', textTransform: 'uppercase', letterSpacing: '0.08em', borderTop: '1px solid #2A3245' }}>
+                  vs. baseline (sin condición)
+                </td>
+              </tr>
+              <tr style={{ borderBottom: '1px solid #1E2535' }}>
+                <td style={{ ...td, color: '#8892A4', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  Base: % positivo
+                </td>
+                {horizons.map(h => (
+                  <td key={h} style={{ ...td, color: '#6B7280' }}>
+                    {outcomes[h]?.baseline ? `${outcomes[h].baseline.positive_pct}%` : '—'}
+                  </td>
+                ))}
+              </tr>
+              <tr style={{ borderBottom: '1px solid #1E2535' }}>
+                <td style={{ ...td, color: '#8892A4', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  Base: retorno medio
+                </td>
+                {horizons.map(h => (
+                  <td key={h} style={{ ...td, color: '#6B7280' }}>
+                    {outcomes[h]?.baseline ? `${outcomes[h].baseline.mean_return > 0 ? '+' : ''}${outcomes[h].baseline.mean_return}%` : '—'}
+                  </td>
+                ))}
+              </tr>
+              <tr style={{ borderBottom: '1px solid #1E2535' }}>
+                <td style={{ ...td, color: '#8892A4', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  Lift (retorno medio)
+                </td>
+                {horizons.map(h => {
+                  const v = outcomes[h]?.lift_mean_return
+                  return (
+                    <td key={h} style={td}>
+                      {v != null ? (
+                        <span style={{ color: v >= 0 ? '#4ADE80' : '#F87171', fontWeight: 700 }}>
+                          {v > 0 ? '+' : ''}{v}%
+                        </span>
+                      ) : '—'}
+                    </td>
+                  )
+                })}
+              </tr>
+              <tr style={{ borderBottom: '1px solid #1E2535' }}>
+                <td style={{ ...td, color: '#8892A4', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  Significancia
+                </td>
+                {horizons.map(h => (
+                  <td key={h} style={td}>
+                    <SignificanceBadge significance={outcomes[h]?.significance} />
+                  </td>
+                ))}
+              </tr>
+            </>
+          )}
         </tbody>
       </table>
     </div>

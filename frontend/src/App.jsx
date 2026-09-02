@@ -4,6 +4,7 @@ import ConditionBuilder from './components/ConditionBuilder'
 import ResultsTable from './components/ResultsTable'
 import ResearchChart from './components/ResearchChart'
 import CalibrationPanel from './components/CalibrationPanel'
+import RobustnessPanel from './components/RobustnessPanel'
 import MT5Panel from './components/MT5Panel'
 import ProductTour from './components/ProductTour'
 
@@ -238,6 +239,7 @@ export default function App() {
             { id: 'data', label: 'Datos' },
             { id: 'history', label: `Historial (${researches.length})` },
             { id: 'calibration', label: 'Calibración' },
+            { id: 'robustness', label: 'Robustez' },
           ].map(tab => (
             <button key={tab.id} onClick={() => setView(tab.id)}
               style={{
@@ -546,6 +548,11 @@ export default function App() {
         {/* ── CALIBRACIÓN */}
         {view === 'calibration' && (
           <CalibrationPanel assets={assets} />
+        )}
+
+        {/* ── ROBUSTEZ */}
+        {view === 'robustness' && (
+          <RobustnessPanel assets={assets} />
         )}
       </main>
 

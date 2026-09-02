@@ -2,109 +2,111 @@ import React, { useEffect, useState } from 'react'
 import { api } from '../api'
 import { INDICATORS } from './ConditionBuilder'
 
+const CALIBRATABLE = INDICATORS.filter(
+  i => !['open', 'high', 'low', 'close', 'volume'].includes(i.value)
+)
+
 function fmtDateTime(iso) {
   return iso ? iso.replace('T', ' ').slice(0, 16) : '—'
 }
 
-function DiffCell({ tv, leo }) {
-  if (tv == null || leo == null) {
-    return <span style={{ color: '#4A5568' }}>—</span>
-  }
-  const diff = leo - tv
-  const positive = diff >= 0
+function StatusBadge({ status }) {
+  const pass = status === 'pass'
   return (
-    <span style={{ color: positive ? '#F87171' : '#4ADE80', fontWeight: 700 }}>
-      {positive ? '+' : ''}{diff.toFixed(4)}
+    <span style={{
+      fontFamily: 'JetBrains Mono', fontSize: 11, fontWeight: 700,
+      padding: '3px 10px', borderRadius: 4, letterSpacing: '0.05em',
+      background: pass ? '#0a1a0a' : '#1a0a0a',
+      border: `1px solid ${pass ? '#1a4a1a' : '#4a1a1a'}`,
+      color: pass ? '#4ADE80' : '#F87171',
+    }}>
+      {pass ? 'PASS' : 'FAIL'}
     </span>
   )
 }
 
 export default function CalibrationPanel({ assets }) {
-  const [checks, setChecks] = useState([])
+  const [runs, setRuns] = useState([])
   const [loading, setLoading] = useState(true)
+  const [running, setRunning] = useState(false)
   const [error, setError] = useState(null)
-  const [saving, setSaving] = useState(false)
-  const [preview, setPreview] = useState(null)
+  const [expanded, setExpanded] = useState({})
+  const [showLegacy, setShowLegacy] = useState(false)
 
   const [form, setForm] = useState({
     asset_id: '',
     timeframe: 'H1',
-    indicator: 'rsi_14_wilder',
-    timestamp: '',
-    tradingview_value: '',
-    notes: '',
+    period_start: '',
+    period_end: '',
+    indicators: CALIBRATABLE.map(i => i.value),
+    tolerance: 0.001,
   })
 
-  const load = () => {
+  const loadRuns = () => {
     setLoading(true)
-    api.listCalibration()
-      .then(setChecks)
+    api.listCalibrationRuns()
+      .then(setRuns)
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { loadRuns() }, [])
 
-  useEffect(() => {
-    setPreview(null)
-    if (!form.asset_id || !form.timeframe || !form.indicator || !form.timestamp) return
-    const t = setTimeout(() => {
-      api.lookupCalibrationValue({
-        asset_id: form.asset_id, timeframe: form.timeframe,
-        indicator: form.indicator, timestamp: form.timestamp.replace('T', ' ') + ':00',
-      }).then(r => setPreview(r.leonidas_value)).catch(() => setPreview(null))
-    }, 300)
-    return () => clearTimeout(t)
-  }, [form.asset_id, form.timeframe, form.indicator, form.timestamp])
+  function toggleIndicator(value) {
+    setForm(f => ({
+      ...f,
+      indicators: f.indicators.includes(value)
+        ? f.indicators.filter(v => v !== value)
+        : [...f.indicators, value],
+    }))
+  }
 
-  async function handleSubmit(e) {
+  async function handleRun(e) {
     e.preventDefault()
-    if (!form.asset_id || !form.timestamp) return
-    setSaving(true)
+    if (!form.asset_id || !form.period_start || !form.period_end || form.indicators.length === 0) return
+    setRunning(true)
     setError(null)
     try {
-      await api.createCalibration({
+      await api.runCalibration({
         asset_id: Number(form.asset_id),
         timeframe: form.timeframe,
-        indicator: form.indicator,
-        timestamp: form.timestamp.replace('T', ' ') + ':00',
-        tradingview_value: form.tradingview_value === '' ? null : Number(form.tradingview_value),
-        notes: form.notes || null,
+        period_start: form.period_start,
+        period_end: form.period_end,
+        indicators: form.indicators,
+        tolerance: Number(form.tolerance),
       })
-      setForm(f => ({ ...f, timestamp: '', tradingview_value: '', notes: '' }))
-      setPreview(null)
-      load()
+      loadRuns()
     } catch (err) {
       setError(err.message)
     } finally {
-      setSaving(false)
+      setRunning(false)
     }
   }
 
   async function handleDelete(id) {
-    await api.deleteCalibration(id)
-    load()
+    await api.deleteCalibrationRun(id)
+    loadRuns()
   }
 
-  const withDiff = checks.filter(c => c.tradingview_value != null && c.leonidas_value != null)
-  const avgAbsDiff = withDiff.length
-    ? withDiff.reduce((s, c) => s + Math.abs(c.leonidas_value - c.tradingview_value), 0) / withDiff.length
-    : null
+  const anyFail = runs.some(r => r.status === 'fail')
 
   return (
     <div style={{ display: 'flex', width: '100%', height: '100%', overflow: 'hidden' }}>
       {/* Form */}
-      <div style={{ width: 340, borderRight: '1px solid #2A3245', overflow: 'auto', padding: 16 }}>
+      <div style={{ width: 360, borderRight: '1px solid #2A3245', overflow: 'auto', padding: 16 }}>
         <div style={{ fontFamily: 'JetBrains Mono', fontSize: 11, fontWeight: 700,
           letterSpacing: '0.12em', textTransform: 'uppercase', color: '#C8A96E', marginBottom: 4 }}>
-          Función de calibración
+          Calibración automática
         </div>
         <div style={{ color: '#8892A4', fontSize: 12, marginBottom: 16, lineHeight: 1.5 }}>
-          Anotá lo que ves en TradingView para una vela puntual. El valor de Leonidas
-          se completa solo, recalculado desde el motor — nunca se transcribe a mano.
+          Recalcula cada indicador con una implementación de referencia independiente
+          (mismo código de datos, camino de cálculo distinto) sobre las mismas velas
+          que ya importaste — no depende de TradingView ni de tipeo manual. Cualquier
+          diferencia acá es un bug real de implementación, cubriendo todo el período,
+          no una muestra elegida a mano.
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleRun}>
           <FormRow label="Activo">
             <select value={form.asset_id} onChange={e => setForm(f => ({ ...f, asset_id: e.target.value }))} required>
               <option value="">Elegir…</option>
@@ -120,101 +122,169 @@ export default function CalibrationPanel({ assets }) {
             </select>
           </FormRow>
 
-          <FormRow label="Indicador">
-            <select value={form.indicator} onChange={e => setForm(f => ({ ...f, indicator: e.target.value }))}>
-              {INDICATORS.filter(i => !['open', 'high', 'low', 'close', 'volume'].includes(i.value)).map(i => (
-                <option key={i.value} value={i.value}>{i.label}</option>
+          <FormRow label="Desde">
+            <input type="date" value={form.period_start}
+              onChange={e => setForm(f => ({ ...f, period_start: e.target.value }))} required />
+          </FormRow>
+
+          <FormRow label="Hasta">
+            <input type="date" value={form.period_end}
+              onChange={e => setForm(f => ({ ...f, period_end: e.target.value }))} required />
+          </FormRow>
+
+          <FormRow label="Tolerancia (diferencia absoluta máxima)">
+            <input type="number" step="0.0001" value={form.tolerance}
+              onChange={e => setForm(f => ({ ...f, tolerance: e.target.value }))} />
+          </FormRow>
+
+          <FormRow label="Indicadores a auditar">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {CALIBRATABLE.map(i => (
+                <label key={i.value} style={{
+                  fontFamily: 'JetBrains Mono', fontSize: 11, display: 'flex', alignItems: 'center',
+                  gap: 4, padding: '3px 8px', borderRadius: 4, cursor: 'pointer',
+                  border: '1px solid #2A3245',
+                  background: form.indicators.includes(i.value) ? '#1a2233' : 'transparent',
+                  color: form.indicators.includes(i.value) ? '#60A5FA' : '#8892A4',
+                }}>
+                  <input type="checkbox" checked={form.indicators.includes(i.value)}
+                    onChange={() => toggleIndicator(i.value)} style={{ margin: 0 }} />
+                  {i.label}
+                </label>
               ))}
-            </select>
-          </FormRow>
-
-          <FormRow label="Fecha y hora de la vela">
-            <input type="datetime-local" value={form.timestamp}
-              onChange={e => setForm(f => ({ ...f, timestamp: e.target.value }))} required />
-          </FormRow>
-
-          {preview != null && (
-            <div style={{
-              fontFamily: 'JetBrains Mono', fontSize: 12, color: '#60A5FA',
-              background: '#0D0F14', border: '1px solid #2A3245', borderRadius: 4,
-              padding: '6px 10px', marginBottom: 12,
-            }}>
-              Leonidas calcula: <b>{preview}</b>
             </div>
-          )}
-
-          <FormRow label="Valor visto en TradingView">
-            <input type="number" step="any" placeholder="ej: 29.82"
-              value={form.tradingview_value}
-              onChange={e => setForm(f => ({ ...f, tradingview_value: e.target.value }))} />
           </FormRow>
 
-          <FormRow label="Notas (opcional)">
-            <textarea rows={2} value={form.notes}
-              onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-              style={{ width: '100%', resize: 'vertical' }} />
-          </FormRow>
-
-          <button className="btn-primary" type="submit" disabled={saving} style={{ width: '100%', marginTop: 4 }}>
-            {saving ? 'Guardando…' : '+ Agregar punto de calibración'}
+          <button className="btn-primary" type="submit" disabled={running} style={{ width: '100%', marginTop: 4 }}>
+            {running ? 'Calibrando…' : '▶ Ejecutar calibración'}
           </button>
           {error && <div style={{ color: '#F87171', fontSize: 12, marginTop: 8 }}>{error}</div>}
         </form>
+
+        <div style={{ marginTop: 24, borderTop: '1px solid #2A3245', paddingTop: 12 }}>
+          <button type="button" onClick={() => setShowLegacy(s => !s)}
+            style={{
+              background: 'none', border: 'none', color: '#4A5568', fontFamily: 'JetBrains Mono',
+              fontSize: 11, cursor: 'pointer', padding: 0, textDecoration: 'underline',
+            }}>
+            {showLegacy ? '▾' : '▸'} Nota visual manual (opcional, no valida el motor)
+          </button>
+          {showLegacy && (
+            <div style={{ color: '#4A5568', fontSize: 11.5, marginTop: 8, lineHeight: 1.5 }}>
+              Comparar un valor puntual contra otra plataforma (TradingView, etc.) mezcla
+              dos cosas distintas: error de implementación y diferencia de fuente de datos
+              (bróker/feed). Se sacó del flujo principal por eso — para chequear que el
+              motor esté bien programado, usá la calibración automática de arriba, que
+              corre sobre los mismos datos que ya tenés importados.
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Tabla */}
+      {/* Resultados */}
       <div style={{ flex: 1, overflow: 'auto', padding: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <div style={{ fontFamily: 'JetBrains Mono', fontSize: 16, fontWeight: 700, color: '#E2E8F0' }}>
-            Puntos de calibración ({checks.length})
+            Corridas de calibración ({runs.length})
           </div>
-          {avgAbsDiff != null && (
+          {runs.length > 0 && (
             <div style={{
               fontFamily: 'JetBrains Mono', fontSize: 12, padding: '5px 12px', borderRadius: 4,
-              background: avgAbsDiff < 1 ? '#0a1a0a' : '#1a0a0a',
-              border: `1px solid ${avgAbsDiff < 1 ? '#1a4a1a' : '#4a1a1a'}`,
-              color: avgAbsDiff < 1 ? '#4ADE80' : '#F87171',
+              background: anyFail ? '#1a0a0a' : '#0a1a0a',
+              border: `1px solid ${anyFail ? '#4a1a1a' : '#1a4a1a'}`,
+              color: anyFail ? '#F87171' : '#4ADE80',
             }}>
-              Diferencia absoluta promedio: {avgAbsDiff.toFixed(4)}
+              {anyFail ? 'Hay indicadores con discrepancias' : 'Todos los indicadores calibrados coinciden'}
             </div>
           )}
         </div>
 
         {loading ? (
           <div style={{ color: '#4A5568', fontFamily: 'JetBrains Mono' }}>Cargando…</div>
-        ) : checks.length === 0 ? (
+        ) : runs.length === 0 ? (
           <div style={{ color: '#4A5568', fontFamily: 'JetBrains Mono', fontSize: 13 }}>
-            Sin puntos cargados todavía. Elegí 10–20 fechas concretas y andá completando la tabla
-            mientras mirás el gráfico en TradingView y en Leonidas al mismo tiempo.
+            Todavía no corriste ninguna calibración. Elegí un activo, un rango de fechas
+            (idealmente el mismo que vas a usar en tus investigaciones) y ejecutá.
           </div>
         ) : (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'JetBrains Mono', fontSize: 12.5 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid #2A3245' }}>
-                <th style={th}>Fecha</th>
+                <th style={th}></th>
                 <th style={th}>Indicador</th>
-                <th style={th}>TradingView</th>
-                <th style={th}>Leonidas</th>
-                <th style={th}>Diferencia</th>
-                <th style={th}>Notas</th>
+                <th style={th}>Activo</th>
+                <th style={th}>TF</th>
+                <th style={th}>Velas comparadas</th>
+                <th style={th}>Dif. media abs.</th>
+                <th style={th}>Dif. máx. abs.</th>
+                <th style={th}>% dentro de tolerancia</th>
+                <th style={th}>Estado</th>
                 <th style={th}></th>
               </tr>
             </thead>
             <tbody>
-              {checks.map(c => (
-                <tr key={c.id} style={{ borderBottom: '1px solid #1E2535' }}>
-                  <td style={td}>{fmtDateTime(c.timestamp)}</td>
-                  <td style={{ ...td, color: '#60A5FA' }}>{c.indicator}</td>
-                  <td style={td}>{c.tradingview_value ?? '—'}</td>
-                  <td style={td}>{c.leonidas_value ?? <span style={{ color: '#F87171' }}>sin dato</span>}</td>
-                  <td style={td}><DiffCell tv={c.tradingview_value} leo={c.leonidas_value} /></td>
-                  <td style={{ ...td, color: '#8892A4', maxWidth: 200 }}>{c.notes}</td>
-                  <td style={td}>
-                    <button className="btn-danger" style={{ fontSize: 10, padding: '3px 8px' }}
-                      onClick={() => handleDelete(c.id)}>✕</button>
-                  </td>
-                </tr>
-              ))}
+              {runs.map(r => {
+                const asset = assets.find(a => a.id === r.asset_id)
+                const isOpen = !!expanded[r.id]
+                return (
+                  <React.Fragment key={r.id}>
+                    <tr style={{ borderBottom: '1px solid #1E2535' }}>
+                      <td style={td}>
+                        {r.worst_cases?.length > 0 && (
+                          <button onClick={() => setExpanded(e => ({ ...e, [r.id]: !isOpen }))}
+                            style={{ background: 'none', border: 'none', color: '#8892A4', cursor: 'pointer' }}>
+                            {isOpen ? '▾' : '▸'}
+                          </button>
+                        )}
+                      </td>
+                      <td style={{ ...td, color: '#60A5FA' }}>
+                        {r.indicator}
+                        {r.note && <div style={{ color: '#4A5568', fontSize: 10.5, fontWeight: 400, marginTop: 2 }}>{r.note}</div>}
+                      </td>
+                      <td style={td}>{asset?.symbol ?? r.asset_id}</td>
+                      <td style={td}>{r.timeframe}</td>
+                      <td style={td}>{r.n_points}</td>
+                      <td style={td}>{r.mean_abs_diff}</td>
+                      <td style={td}>{r.max_abs_diff}</td>
+                      <td style={td}>{r.pct_within_tolerance}%</td>
+                      <td style={td}><StatusBadge status={r.status} /></td>
+                      <td style={td}>
+                        <button className="btn-danger" style={{ fontSize: 10, padding: '3px 8px' }}
+                          onClick={() => handleDelete(r.id)}>✕</button>
+                      </td>
+                    </tr>
+                    {isOpen && (
+                      <tr>
+                        <td colSpan={10} style={{ padding: '4px 12px 12px 40px', background: '#0D0F14' }}>
+                          <div style={{ color: '#8892A4', fontSize: 10.5, marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            Peores casos (mayor diferencia)
+                          </div>
+                          <table style={{ fontSize: 11.5, borderCollapse: 'collapse' }}>
+                            <thead>
+                              <tr>
+                                <th style={{ ...th, padding: '4px 10px' }}>Fecha</th>
+                                <th style={{ ...th, padding: '4px 10px' }}>Leonidas</th>
+                                <th style={{ ...th, padding: '4px 10px' }}>Referencia</th>
+                                <th style={{ ...th, padding: '4px 10px' }}>Diferencia</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {r.worst_cases.map((w, i) => (
+                                <tr key={i}>
+                                  <td style={{ padding: '4px 10px', color: '#8892A4' }}>{fmtDateTime(w.timestamp)}</td>
+                                  <td style={{ padding: '4px 10px' }}>{w.leonidas}</td>
+                                  <td style={{ padding: '4px 10px' }}>{w.referencia}</td>
+                                  <td style={{ padding: '4px 10px', color: '#F87171' }}>{w.diff}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                )
+              })}
             </tbody>
           </table>
         )}

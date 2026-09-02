@@ -86,10 +86,12 @@ Los resultados muestran, para cada horizonte:
 ## Indicadores disponibles
 
 > **Nota sobre RSI**: `rsi_N` usa una media móvil simple de ganancias/pérdidas.
-> `rsi_N_wilder` usa el suavizado original de Wilder (EWM con α=1/N), que es
-> el método que usa TradingView por defecto. Se mantienen ambos en paralelo
-> para poder auditar cuál coincide con la fuente de referencia antes de
-> calibrar el motor (ver Fase 2 del roadmap de v1.1).
+> `rsi_N_wilder` usa el suavizado original de Wilder (sembrado con la media
+> simple de los primeros N valores válidos, luego recurrencia), que es el
+> método que usa TradingView por defecto. Se mantienen ambos en paralelo:
+> uno es una variante simplificada a propósito, el otro busca igualar la
+> fuente de referencia. Ambos quedan cubiertos por la calibración automática
+> (ver sección siguiente).
 
 | Indicador | Columna |
 |-----------|---------|
@@ -104,6 +106,57 @@ Los resultados muestran, para cada horizonte:
 | ATR 14/20 | `atr_14`, `atr_20` |
 | ATR 14 promedio | `atr_14_avg` |
 | OHLCV | `open`, `high`, `low`, `close`, `volume` |
+
+---
+
+## Calibración
+
+[#calibración](#calibración)
+
+Antes de confiar en las estadísticas de una investigación, hay que confiar en
+que el motor calcula bien los indicadores. La calibración **no** compara
+contra TradingView ni contra ningún dato tipeado a mano — esas dos cosas
+mezclan "¿el código está bien?" con "¿coincide el feed de precios de otra
+plataforma?", que son preguntas distintas y en forex/CFDs la segunda no
+tiene una respuesta única (cada bróker y cada feed de TradingView puede
+tener un OHLC levemente distinto).
+
+En cambio, la calibración recalcula cada indicador con una implementación de
+referencia **independiente** (`reference_indicators.py`: recurrencia
+explícita en loops, no el `rolling`/`ewm` vectorizado del motor) sobre
+**exactamente los mismos datos OHLC** que ya se importaron de MT5, vela por
+vela, para todo el período elegido. Como ambos lados parten de los mismos
+datos, cualquier diferencia es por descarte un bug de implementación, nunca
+una diferencia de fuente de precios.
+
+**Cómo correrla:**
+
+En la pestaña **Calibración**, elegí activo, timeframe, rango de fechas
+(idealmente el mismo que vas a investigar), tolerancia y los indicadores a
+auditar, y ejecutá. Por cada indicador se guarda un `CalibrationRun` con:
+cantidad de velas comparadas, diferencia media/máxima absoluta, % dentro de
+tolerancia, estado PASS/FAIL y las 5 velas con mayor diferencia (para
+debug).
+
+```
+POST /api/calibration/run
+{
+  "asset_id": 1,
+  "timeframe": "H1",
+  "period_start": "2020-01-01",
+  "period_end": "2024-12-31",
+  "indicators": ["rsi_14_wilder", "atr_14"],
+  "tolerance": 0.001
+}
+```
+
+`GET /api/calibration/runs` lista el historial de corridas.
+
+Queda también una sección secundaria de "nota visual" (legacy, bajo
+`/api/calibration/notes`) para anotar a mano una comparación puntual contra
+otra plataforma — pero es solo un chequeo de sanidad visual (¿los datos
+importados de MT5 se parecen a la realidad del mercado?), no un mecanismo de
+validación del motor.
 
 ---
 
@@ -157,6 +210,16 @@ leonidas/
 | POST | `/api/research/run` | Ejecutar investigación |
 | GET | `/api/research/{id}` | Obtener investigación |
 | DELETE | `/api/research/{id}` | Eliminar investigación |
+
+### Calibración
+
+| Método | Endpoint | Descripción |
+|--------|----------|-------------|
+| GET | `/api/calibration/indicators` | Indicadores con implementación de referencia |
+| POST | `/api/calibration/run` | Correr calibración automática (independiente, sobre los mismos datos ya importados) |
+| GET | `/api/calibration/runs` | Historial de corridas |
+| DELETE | `/api/calibration/runs/{id}` | Eliminar una corrida |
+| GET / POST / DELETE | `/api/calibration/notes` | Nota visual manual (legacy, no valida el motor) |
 
 ---
 
