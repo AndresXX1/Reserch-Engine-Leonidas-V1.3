@@ -42,6 +42,54 @@ export default function RobustnessPanel({ assets }) {
 
   useEffect(() => { loadRuns() }, [])
 
+  const [rangeWarning, setRangeWarning] = useState(null)
+
+  // Auto-completar el período con la INTERSECCIÓN de rangos descargados de
+  // todas las combinaciones activo×timeframe elegidas — así el período
+  // queda garantizado válido para todas a la vez (si eligiera el rango más
+  // amplio en vez de la intersección, algunas combinaciones se quedarían
+  // sin datos en parte del período).
+  useEffect(() => {
+    if (form.asset_ids.length === 0 || form.timeframes.length === 0) return
+    let cancelled = false
+
+    Promise.all(form.asset_ids.map(id => api.getAssetSummary(id).catch(() => null)))
+      .then(summaries => {
+        if (cancelled) return
+        let maxFrom = null, minTo = null, matched = 0
+
+        summaries.forEach(summary => {
+          if (!summary) return
+          form.timeframes.forEach(tf => {
+            const entry = summary.by_timeframe?.find(t => t.timeframe === tf)
+            if (!entry) return
+            matched++
+            const from = entry.from.slice(0, 10)
+            const to = entry.to.slice(0, 10)
+            if (!maxFrom || from > maxFrom) maxFrom = from
+            if (!minTo || to < minTo) minTo = to
+          })
+        })
+
+        if (matched === 0) return
+
+        const expectedCombos = form.asset_ids.length * form.timeframes.length
+        if (matched < expectedCombos) {
+          setRangeWarning(`Ojo: ${expectedCombos - matched} combinación(es) activo/timeframe no tienen datos descargados y van a dar error al correr.`)
+        } else {
+          setRangeWarning(null)
+        }
+
+        if (maxFrom && minTo && maxFrom <= minTo) {
+          setForm(f => ({ ...f, period_start: maxFrom, period_end: minTo }))
+        } else if (maxFrom && minTo) {
+          setRangeWarning('Las combinaciones elegidas no tienen ningún período en común — revisá las fechas descargadas de cada una.')
+        }
+      })
+
+    return () => { cancelled = true }
+  }, [form.asset_ids, form.timeframes])
+
   function toggleAsset(id) {
     setForm(f => ({
       ...f,
@@ -134,7 +182,7 @@ export default function RobustnessPanel({ assets }) {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
             <div style={{ flex: 1 }}>
               <label style={label}>Desde</label>
               <input type="date" value={form.period_start}
@@ -146,6 +194,16 @@ export default function RobustnessPanel({ assets }) {
                 onChange={e => setForm(f => ({ ...f, period_end: e.target.value }))} style={{ width: '100%' }} required />
             </div>
           </div>
+          <div style={{ fontSize: 10.5, color: '#4A5568', marginBottom: 12, lineHeight: 1.4 }}>
+            Se completa solo con la intersección de rangos descargados de todo lo que tildaste arriba
+            (el período que es válido para todas las combinaciones a la vez).
+          </div>
+          {rangeWarning && (
+            <div style={{ fontSize: 11, color: '#F87171', marginBottom: 12, lineHeight: 1.4,
+              background: '#1a0a0a', border: '1px solid #4a1a1a', borderRadius: 4, padding: 8 }}>
+              ⚠ {rangeWarning}
+            </div>
+          )}
 
           <div style={{ marginBottom: 12 }}>
             <label style={label}>Horizontes (velas)</label>

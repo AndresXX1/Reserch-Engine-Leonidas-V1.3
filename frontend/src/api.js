@@ -19,6 +19,8 @@ export const api = {
   getAssets: () => request('GET', '/assets/'),
   createAsset: (data) => request('POST', '/assets/', data),
   getAssetSummary: (id) => request('GET', `/assets/${id}/summary`),
+  verifyAssetData: (id, timeframe) => request('GET', `/assets/${id}/verify?timeframe=${timeframe}`),
+  getAssetChart: (id, timeframe) => request('GET', `/assets/${id}/chart?timeframe=${timeframe}`),
   importCSV: (formData) =>
     fetch(BASE + '/assets/import-csv', { method: 'POST', body: formData })
       .then(r => r.ok ? r.json() : r.json().then(e => Promise.reject(new Error(e.detail)))),

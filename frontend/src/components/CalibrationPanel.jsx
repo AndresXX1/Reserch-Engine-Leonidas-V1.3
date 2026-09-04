@@ -52,6 +52,23 @@ export default function CalibrationPanel({ assets }) {
 
   useEffect(() => { loadRuns() }, [])
 
+  // Auto-completar el rango de fechas con lo que realmente hay descargado
+  // para el activo/timeframe elegido.
+  useEffect(() => {
+    if (!form.asset_id || !form.timeframe) return
+    let cancelled = false
+    api.getAssetSummary(Number(form.asset_id))
+      .then(summary => {
+        if (cancelled) return
+        const tf = summary.by_timeframe?.find(t => t.timeframe === form.timeframe)
+        if (tf) {
+          setForm(f => ({ ...f, period_start: tf.from.slice(0, 10), period_end: tf.to.slice(0, 10) }))
+        }
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [form.asset_id, form.timeframe])
+
   function toggleIndicator(value) {
     setForm(f => ({
       ...f,
@@ -131,6 +148,9 @@ export default function CalibrationPanel({ assets }) {
             <input type="date" value={form.period_end}
               onChange={e => setForm(f => ({ ...f, period_end: e.target.value }))} required />
           </FormRow>
+          <div style={{ fontSize: 10.5, color: '#4A5568', marginTop: -8, marginBottom: 12 }}>
+            Se completa solo con el rango descargado — editalo si querés un recorte más chico.
+          </div>
 
           <FormRow label="Tolerancia (diferencia absoluta máxima)">
             <input type="number" step="0.0001" value={form.tolerance}

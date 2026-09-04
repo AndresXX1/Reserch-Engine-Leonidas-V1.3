@@ -5,6 +5,8 @@ import ResultsTable from './components/ResultsTable'
 import ResearchChart from './components/ResearchChart'
 import CalibrationPanel from './components/CalibrationPanel'
 import RobustnessPanel from './components/RobustnessPanel'
+import DataAssetCard from './components/DataAssetCard'
+import RawCandleChart from './components/RawCandleChart'
 import MT5Panel from './components/MT5Panel'
 import ProductTour from './components/ProductTour'
 
@@ -91,6 +93,7 @@ export default function App() {
   const [researches, setResearches] = useState([])
   const [selectedResearch, setSelectedResearch] = useState(null)
   const [chartResearch, setChartResearch] = useState(null)
+  const [rawChartTarget, setRawChartTarget] = useState(null)  // { asset, timeframe }
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
@@ -122,6 +125,24 @@ export default function App() {
     loadAssets()
     loadResearches()
   }, [])
+
+  // Auto-completar el rango de fechas con lo que realmente hay descargado
+  // para el activo/timeframe elegido — evita tener que recordar de memoria
+  // qué rango se bajó de MT5 para cada par.
+  useEffect(() => {
+    if (!form.asset_id || !form.timeframe) return
+    let cancelled = false
+    api.getAssetSummary(Number(form.asset_id))
+      .then(summary => {
+        if (cancelled) return
+        const tf = summary.by_timeframe?.find(t => t.timeframe === form.timeframe)
+        if (tf) {
+          setForm(f => ({ ...f, period_start: tf.from.slice(0, 10), period_end: tf.to.slice(0, 10) }))
+        }
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [form.asset_id, form.timeframe])
 
   async function loadAssets() {
     try { setAssets(await api.getAssets()) } catch {}
@@ -320,6 +341,9 @@ export default function App() {
                 <input type="date" value={form.period_end}
                   onChange={e => setForm(f => ({ ...f, period_end: e.target.value }))} />
               </Field>
+              <div style={{ fontSize: 10.5, color: '#4A5568', fontFamily: 'JetBrains Mono', margin: '-8px 0 12px' }}>
+                Se completa solo con el rango descargado para ese activo/timeframe — editalo si querés un recorte más chico.
+              </div>
 
               <Field label="Horizontes (velas)">
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -395,7 +419,7 @@ export default function App() {
               </div>
             </div>
             <div style={{
-              width: 260, borderLeft: '1px solid #2A3245',
+              width: 300, borderLeft: '1px solid #2A3245',
               padding: 16, overflow: 'auto', flexShrink: 0
             }}>
               <div style={{
@@ -411,16 +435,10 @@ export default function App() {
                   Sin activos aún. Descargá datos desde MT5.
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {assets.map(a => (
-                    <div key={a.id} style={{
-                      padding: '8px 10px', background: '#0D0F14',
-                      borderRadius: 4, border: '1px solid #2A3245',
-                      fontFamily: 'JetBrains Mono', fontSize: 13
-                    }}>
-                      <div style={{ color: '#C8A96E', fontWeight: 700 }}>{a.symbol}</div>
-                      <div style={{ color: '#4A5568', fontSize: 10, marginTop: 2 }}>ID #{a.id}</div>
-                    </div>
+                    <DataAssetCard key={a.id} asset={a}
+                      onOpenChart={(asset, timeframe) => setRawChartTarget({ asset, timeframe })} />
                   ))}
                 </div>
               )}
@@ -558,6 +576,10 @@ export default function App() {
 
       {chartResearch && (
         <ResearchChart research={chartResearch} onClose={() => setChartResearch(null)} />
+      )}
+      {rawChartTarget && (
+        <RawCandleChart asset={rawChartTarget.asset} timeframe={rawChartTarget.timeframe}
+          onClose={() => setRawChartTarget(null)} />
       )}
     </div>
   )
