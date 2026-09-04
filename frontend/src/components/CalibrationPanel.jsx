@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react'
 import { api } from '../api'
 import { INDICATORS } from './ConditionBuilder'
+import MultiSelect from './MultiSelect'
+import SearchableSelect from './SearchableSelect'
 
 const CALIBRATABLE = INDICATORS.filter(
   i => !['open', 'high', 'low', 'close', 'volume'].includes(i.value)
 )
+
+const TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1']
 
 function fmtDateTime(iso) {
   return iso ? iso.replace('T', ' ').slice(0, 16) : '—'
@@ -69,15 +73,6 @@ export default function CalibrationPanel({ assets }) {
     return () => { cancelled = true }
   }, [form.asset_id, form.timeframe])
 
-  function toggleIndicator(value) {
-    setForm(f => ({
-      ...f,
-      indicators: f.indicators.includes(value)
-        ? f.indicators.filter(v => v !== value)
-        : [...f.indicators, value],
-    }))
-  }
-
   async function handleRun(e) {
     e.preventDefault()
     if (!form.asset_id || !form.period_start || !form.period_end || form.indicators.length === 0) return
@@ -125,18 +120,22 @@ export default function CalibrationPanel({ assets }) {
 
         <form onSubmit={handleRun}>
           <FormRow label="Activo">
-            <select value={form.asset_id} onChange={e => setForm(f => ({ ...f, asset_id: e.target.value }))} required>
-              <option value="">Elegir…</option>
-              {assets.map(a => <option key={a.id} value={a.id}>{a.symbol}</option>)}
-            </select>
+            <SearchableSelect
+              options={assets.map(a => ({ value: String(a.id), label: a.symbol }))}
+              value={form.asset_id ? String(form.asset_id) : ''}
+              onChange={val => setForm(f => ({ ...f, asset_id: val }))}
+              placeholder="Elegir activo…"
+            />
           </FormRow>
 
           <FormRow label="Timeframe">
-            <select value={form.timeframe} onChange={e => setForm(f => ({ ...f, timeframe: e.target.value }))}>
-              {['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'].map(tf => (
-                <option key={tf} value={tf}>{tf}</option>
-              ))}
-            </select>
+            <SearchableSelect
+              options={TIMEFRAMES.map(tf => ({ value: tf, label: tf }))}
+              value={form.timeframe}
+              onChange={val => setForm(f => ({ ...f, timeframe: val }))}
+              placeholder="Elegir timeframe…"
+              searchable={false}
+            />
           </FormRow>
 
           <FormRow label="Desde">
@@ -158,21 +157,12 @@ export default function CalibrationPanel({ assets }) {
           </FormRow>
 
           <FormRow label="Indicadores a auditar">
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {CALIBRATABLE.map(i => (
-                <label key={i.value} style={{
-                  fontFamily: 'JetBrains Mono', fontSize: 11, display: 'flex', alignItems: 'center',
-                  gap: 4, padding: '3px 8px', borderRadius: 4, cursor: 'pointer',
-                  border: '1px solid #2A3245',
-                  background: form.indicators.includes(i.value) ? '#1a2233' : 'transparent',
-                  color: form.indicators.includes(i.value) ? '#60A5FA' : '#8892A4',
-                }}>
-                  <input type="checkbox" checked={form.indicators.includes(i.value)}
-                    onChange={() => toggleIndicator(i.value)} style={{ margin: 0 }} />
-                  {i.label}
-                </label>
-              ))}
-            </div>
+            <MultiSelect
+              options={CALIBRATABLE.map(i => ({ value: i.value, label: i.label }))}
+              selected={form.indicators}
+              onChange={vals => setForm(f => ({ ...f, indicators: vals }))}
+              placeholder="Elegir indicadores…"
+            />
           </FormRow>
 
           <button className="btn-primary" type="submit" disabled={running} style={{ width: '100%', marginTop: 4 }}>

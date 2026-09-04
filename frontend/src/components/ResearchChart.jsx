@@ -54,7 +54,7 @@ function OutcomeChip({ label, value }) {
   )
 }
 
-export default function ResearchChart({ research, onClose }) {
+export default function ResearchChart({ research, assets, onClose }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -260,7 +260,7 @@ export default function ResearchChart({ research, onClose }) {
               {research.name}
             </div>
             <div style={{ fontFamily: 'JetBrains Mono', fontSize: 12, color: '#8892A4', marginTop: 4 }}>
-              Asset #{research.asset_id} · {research.timeframe} ·{' '}
+              {assets?.find(a => a.id === research.asset_id)?.symbol || `Asset #${research.asset_id}`} · {research.timeframe} ·{' '}
               <span style={{ color: '#60A5FA' }}>{conditionText(research.conditions)}</span>
             </div>
           </div>

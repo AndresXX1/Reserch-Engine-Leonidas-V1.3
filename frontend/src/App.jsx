@@ -39,7 +39,7 @@ const Field = ({ label, children }) => (
 )
 
 // ─────────────────────────────────────────────────────── Research Card
-function ResearchCard({ r, onSelect, selected }) {
+function ResearchCard({ r, symbol, onSelect, selected }) {
   const outcomes = r.results?.outcomes
   const firstHorizon = outcomes ? Object.values(outcomes)[0] : null
 
@@ -58,7 +58,10 @@ function ResearchCard({ r, onSelect, selected }) {
         <div>
           <div style={{ fontWeight: 500, marginBottom: 4 }}>{r.name}</div>
           <div style={{ fontFamily: 'JetBrains Mono', fontSize: 11, color: '#8892A4' }}>
-            {r.asset?.symbol || `Asset #${r.asset_id}`} · {r.timeframe}
+            {symbol || `Asset #${r.asset_id}`} · {r.timeframe}
+          </div>
+          <div style={{ fontFamily: 'JetBrains Mono', fontSize: 10, color: '#4A5568', marginTop: 2 }}>
+            {r.period_start?.slice(0, 10)} → {r.period_end?.slice(0, 10)}
           </div>
         </div>
         <div style={{ textAlign: 'right' }}>
@@ -463,6 +466,7 @@ export default function App() {
               ) : (
                 researches.map(r => (
                   <ResearchCard key={r.id} r={r}
+                    symbol={assets.find(a => a.id === r.asset_id)?.symbol}
                     selected={selectedResearch?.id === r.id}
                     onSelect={setSelectedResearch} />
                 ))
@@ -484,7 +488,7 @@ export default function App() {
                         {selectedResearch.name}
                       </h2>
                       <div style={{ color: '#8892A4', fontSize: 12, fontFamily: 'JetBrains Mono' }}>
-                        Asset #{selectedResearch.asset_id} · {selectedResearch.timeframe} ·{' '}
+                        {assets.find(a => a.id === selectedResearch.asset_id)?.symbol || `Asset #${selectedResearch.asset_id}`} · {selectedResearch.timeframe} ·{' '}
                         {selectedResearch.period_start?.slice(0,10)} → {selectedResearch.period_end?.slice(0,10)}
                       </div>
                     </div>
@@ -575,7 +579,7 @@ export default function App() {
       </main>
 
       {chartResearch && (
-        <ResearchChart research={chartResearch} onClose={() => setChartResearch(null)} />
+        <ResearchChart research={chartResearch} assets={assets} onClose={() => setChartResearch(null)} />
       )}
       {rawChartTarget && (
         <RawCandleChart asset={rawChartTarget.asset} timeframe={rawChartTarget.timeframe}

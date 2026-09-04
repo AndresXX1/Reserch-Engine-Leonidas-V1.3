@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api } from '../api'
 import ConditionBuilder from './ConditionBuilder'
+import MultiSelect from './MultiSelect'
 
 function ConsistencyBadge({ pct }) {
   if (pct == null) return <span style={{ color: '#4A5568' }}>—</span>
@@ -90,24 +91,6 @@ export default function RobustnessPanel({ assets }) {
     return () => { cancelled = true }
   }, [form.asset_ids, form.timeframes])
 
-  function toggleAsset(id) {
-    setForm(f => ({
-      ...f,
-      asset_ids: f.asset_ids.includes(id)
-        ? f.asset_ids.filter(a => a !== id)
-        : [...f.asset_ids, id],
-    }))
-  }
-
-  function toggleTimeframe(tf) {
-    setForm(f => ({
-      ...f,
-      timeframes: f.timeframes.includes(tf)
-        ? f.timeframes.filter(t => t !== tf)
-        : [...f.timeframes, tf],
-    }))
-  }
-
   function toggleHorizon(h) {
     setForm(f => ({
       ...f,
@@ -158,28 +141,22 @@ export default function RobustnessPanel({ assets }) {
 
           <div style={{ marginBottom: 12 }}>
             <label style={label}>Activos a testear</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {assets.map(a => (
-                <label key={a.id} style={chip(form.asset_ids.includes(a.id))}>
-                  <input type="checkbox" checked={form.asset_ids.includes(a.id)}
-                    onChange={() => toggleAsset(a.id)} style={{ margin: 0 }} />
-                  {a.symbol}
-                </label>
-              ))}
-            </div>
+            <MultiSelect
+              options={assets.map(a => ({ value: a.id, label: a.symbol }))}
+              selected={form.asset_ids}
+              onChange={vals => setForm(f => ({ ...f, asset_ids: vals }))}
+              placeholder="Elegir activos…"
+            />
           </div>
 
           <div style={{ marginBottom: 12 }}>
             <label style={label}>Timeframes a testear</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'].map(tf => (
-                <label key={tf} style={chip(form.timeframes.includes(tf))}>
-                  <input type="checkbox" checked={form.timeframes.includes(tf)}
-                    onChange={() => toggleTimeframe(tf)} style={{ margin: 0 }} />
-                  {tf}
-                </label>
-              ))}
-            </div>
+            <MultiSelect
+              options={['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'].map(tf => ({ value: tf, label: tf }))}
+              selected={form.timeframes}
+              onChange={vals => setForm(f => ({ ...f, timeframes: vals }))}
+              placeholder="Elegir timeframes…"
+            />
           </div>
 
           <div style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
@@ -265,7 +242,9 @@ export default function RobustnessPanel({ assets }) {
                       {run.name}
                     </div>
                     <div style={{ color: '#8892A4', fontSize: 11, fontFamily: 'JetBrains Mono' }}>
-                      {run.asset_ids.length} activos × {run.timeframes.join(', ')} · {new Date(run.period_start).toLocaleDateString()} → {new Date(run.period_end).toLocaleDateString()}
+                      {run.asset_ids.map(id => assets.find(a => a.id === id)?.symbol || `#${id}`).join(', ')}
+                      {' · '}{run.timeframes.join(', ')}
+                      {' · '}{new Date(run.period_start).toLocaleDateString()} → {new Date(run.period_end).toLocaleDateString()}
                     </div>
                   </div>
                   <button className="btn-danger" style={{ fontSize: 10, padding: '3px 8px' }}
@@ -366,14 +345,6 @@ const label = {
   display: 'block', fontSize: 11, color: '#8892A4', marginBottom: 4,
   textTransform: 'uppercase', letterSpacing: '0.05em',
 }
-
-const chip = (active) => ({
-  fontFamily: 'JetBrains Mono', fontSize: 11, display: 'flex', alignItems: 'center',
-  gap: 4, padding: '3px 8px', borderRadius: 4, cursor: 'pointer',
-  border: '1px solid #2A3245',
-  background: active ? '#1a2233' : 'transparent',
-  color: active ? '#60A5FA' : '#8892A4',
-})
 
 const th = {
   textAlign: 'left', padding: '8px 12px', fontWeight: 600, fontSize: 10.5,
