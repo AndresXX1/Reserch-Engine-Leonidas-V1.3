@@ -274,6 +274,11 @@ export default function MT5Panel({ onImported }) {
               <span>{result.from?.slice(0, 10)} → {result.to?.slice(0, 10)}</span>
               <span>{result.broker}</span>
             </div>
+            {result.spread_captured && (
+              <div style={{ marginTop: 6, fontSize: 11, fontFamily: 'JetBrains Mono', color: '#4A5568' }}>
+                ✓ Spread y point capturados (point: {result.point}) — listo para usar con el modelo de riesgo.
+              </div>
+            )}
           </div>
         )}
 

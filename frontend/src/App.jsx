@@ -7,6 +7,8 @@ import CalibrationPanel from './components/CalibrationPanel'
 import RobustnessPanel from './components/RobustnessPanel'
 import DataAssetCard from './components/DataAssetCard'
 import RawCandleChart from './components/RawCandleChart'
+import SegmentedControl from './components/SegmentedControl'
+import RiskResultsPanel from './components/RiskResultsPanel'
 import MT5Panel from './components/MT5Panel'
 import ProductTour from './components/ProductTour'
 
@@ -112,6 +114,20 @@ export default function App() {
     horizons: [1, 5, 10, 20],
     mode: 'event',
     notes: '',
+    risk: {
+      enabled: false,
+      direction: 'long',
+      initial_capital: 10000,
+      risk_per_trade_pct: 1.0,
+      sl_mode: 'atr',
+      sl_value: 1.5,
+      tp_mode: 'atr',
+      tp_value: 2.0,
+      use_spread: true,
+      commission_pct: 0.0,
+      slippage_pct: 0.0,
+      allow_overlapping_trades: false,
+    },
   })
 
   // CSV import state
@@ -384,6 +400,106 @@ export default function App() {
                 </div>
               </Field>
 
+              <div style={{ marginTop: 18, borderTop: '1px solid #2A3245', paddingTop: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                  <div style={{ fontFamily: 'JetBrains Mono', fontSize: 11, fontWeight: 700,
+                    letterSpacing: '0.1em', textTransform: 'uppercase', color: '#C8A96E' }}>
+                    Modelo de riesgo
+                  </div>
+                  <SegmentedControl
+                    options={[{ value: false, label: 'Desactivado' }, { value: true, label: 'Activado' }]}
+                    value={form.risk.enabled}
+                    onChange={v => setForm(f => ({ ...f, risk: { ...f.risk, enabled: v } }))}
+                  />
+                </div>
+
+                {!form.risk.enabled ? (
+                  <div style={{ color: '#4A5568', fontSize: 11.5, fontFamily: 'JetBrains Mono', lineHeight: 1.5 }}>
+                    Sin esto, los resultados miden solo movimiento de precio (% de retorno). Activalo para
+                    convertir cada señal en una operación simulada con SL/TP/costos, y ver el resultado
+                    en R-múltiplos — la única forma de saber si la condición es realmente operable.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <Field label="Dirección">
+                      <SegmentedControl
+                        options={[{ value: 'long', label: 'Long' }, { value: 'short', label: 'Short' }, { value: 'both', label: 'Ambas' }]}
+                        value={form.risk.direction}
+                        onChange={v => setForm(f => ({ ...f, risk: { ...f.risk, direction: v } }))}
+                      />
+                    </Field>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                      <Field label="Capital inicial">
+                        <input type="number" value={form.risk.initial_capital}
+                          onChange={e => setForm(f => ({ ...f, risk: { ...f.risk, initial_capital: Number(e.target.value) } }))} />
+                      </Field>
+                      <Field label="Riesgo por operación (%)">
+                        <input type="number" step="0.1" value={form.risk.risk_per_trade_pct}
+                          onChange={e => setForm(f => ({ ...f, risk: { ...f.risk, risk_per_trade_pct: Number(e.target.value) } }))} />
+                      </Field>
+                    </div>
+
+                    <Field label="Stop Loss">
+                      <SegmentedControl
+                        options={[{ value: 'none', label: 'Ninguno' }, { value: 'pct', label: '%' }, { value: 'atr', label: 'ATR' }]}
+                        value={form.risk.sl_mode}
+                        onChange={v => setForm(f => ({ ...f, risk: { ...f.risk, sl_mode: v } }))}
+                      />
+                      {form.risk.sl_mode !== 'none' && (
+                        <input type="number" step="0.1" value={form.risk.sl_value} style={{ marginTop: 6 }}
+                          onChange={e => setForm(f => ({ ...f, risk: { ...f.risk, sl_value: Number(e.target.value) } }))}
+                          placeholder={form.risk.sl_mode === 'atr' ? 'múltiplo de ATR (ej 1.5)' : '% de distancia (ej 1.0)'} />
+                      )}
+                    </Field>
+
+                    <Field label="Take Profit">
+                      <SegmentedControl
+                        options={[{ value: 'none', label: 'Ninguno' }, { value: 'pct', label: '%' }, { value: 'atr', label: 'ATR' }]}
+                        value={form.risk.tp_mode}
+                        onChange={v => setForm(f => ({ ...f, risk: { ...f.risk, tp_mode: v } }))}
+                      />
+                      {form.risk.tp_mode !== 'none' && (
+                        <input type="number" step="0.1" value={form.risk.tp_value} style={{ marginTop: 6 }}
+                          onChange={e => setForm(f => ({ ...f, risk: { ...f.risk, tp_value: Number(e.target.value) } }))}
+                          placeholder={form.risk.tp_mode === 'atr' ? 'múltiplo de ATR (ej 2.0)' : '% de distancia (ej 2.0)'} />
+                      )}
+                    </Field>
+
+                    <Field label="Usar spread histórico">
+                      <SegmentedControl
+                        options={[{ value: false, label: 'No' }, { value: true, label: 'Sí' }]}
+                        value={form.risk.use_spread}
+                        onChange={v => setForm(f => ({ ...f, risk: { ...f.risk, use_spread: v } }))}
+                      />
+                    </Field>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                      <Field label="Comisión (%, round-trip)">
+                        <input type="number" step="0.01" value={form.risk.commission_pct}
+                          onChange={e => setForm(f => ({ ...f, risk: { ...f.risk, commission_pct: Number(e.target.value) } }))} />
+                      </Field>
+                      <Field label="Slippage (%, round-trip)">
+                        <input type="number" step="0.01" value={form.risk.slippage_pct}
+                          onChange={e => setForm(f => ({ ...f, risk: { ...f.risk, slippage_pct: Number(e.target.value) } }))} />
+                      </Field>
+                    </div>
+
+                    <Field label="Operaciones solapadas">
+                      <SegmentedControl
+                        options={[{ value: false, label: 'No permitir' }, { value: true, label: 'Permitir' }]}
+                        value={form.risk.allow_overlapping_trades}
+                        onChange={v => setForm(f => ({ ...f, risk: { ...f.risk, allow_overlapping_trades: v } }))}
+                      />
+                      <div style={{ marginTop: 6, color: '#4A5568', fontSize: 10.5, lineHeight: 1.4 }}>
+                        Por defecto una señal nueva no abre operación si la anterior sigue abierta —
+                        evita superponer riesgo sobre el mismo capital.
+                      </div>
+                    </Field>
+                  </div>
+                )}
+              </div>
+
               <Field label="Notas (opcional)">
                 <textarea rows={2} value={form.notes}
                   onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
@@ -532,6 +648,14 @@ export default function App() {
                       mode={selectedResearch.mode || 'event'}
                     />
                   </Panel>
+
+                  {/* Modelo de riesgo (si se activó al correr la investigación) */}
+                  {selectedResearch.results?.risk && (
+                    <Panel style={{ marginTop: 16 }}>
+                      <SectionTitle>Modelo de riesgo</SectionTitle>
+                      <RiskResultsPanel risk={selectedResearch.results.risk} />
+                    </Panel>
+                  )}
 
                   {/* Muestra de ocurrencias */}
                   {selectedResearch.results?.sample_occurrences?.length > 0 && (

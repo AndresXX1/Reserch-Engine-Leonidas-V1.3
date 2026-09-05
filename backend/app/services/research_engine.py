@@ -1,9 +1,10 @@
 import pandas as pd
 import numpy as np
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 from app.models.models import Candle, Asset
 from datetime import datetime
+from app.services.risk_engine import run_risk_model
 
 
 def load_candles(db: Session, asset_id: int, timeframe: str,
@@ -36,6 +37,9 @@ def load_candles(db: Session, asset_id: int, timeframe: str,
         "low": c.low,
         "close": c.close,
         "volume": c.volume,
+        "spread": c.spread,
+        "tick_volume": c.tick_volume,
+        "real_volume": c.real_volume,
     } for c in candles])
 
     df.set_index("timestamp", inplace=True)
@@ -602,7 +606,7 @@ def get_indicator_value_at(db: Session, asset_id: int, timeframe: str,
 def run_research(db: Session, asset_id: int, timeframe: str,
                  period_start: str, period_end: str,
                  conditions: List[Dict], horizons: List[int],
-                 mode: str = "event") -> Dict[str, Any]:
+                 mode: str = "event", risk_config: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     Pipeline completo:
     1. Cargar datos
@@ -668,7 +672,7 @@ def run_research(db: Session, asset_id: int, timeframe: str,
     for pos in positions[:20]:
         sample_occurrences.append(str(df.index[pos]))
 
-    return {
+    result = {
         "total_candles":       len(df),
         "total_occurrences":   total_occurrences,   # velas donde condición es True
         "occurrences_count":   len(positions),       # eventos independientes
@@ -676,3 +680,11 @@ def run_research(db: Session, asset_id: int, timeframe: str,
         "sample_occurrences":  sample_occurrences,
         "outcomes":            outcomes,
     }
+
+    if risk_config and risk_config.get("enabled"):
+        asset = db.query(Asset).filter(Asset.id == asset_id).first()
+        asset_point = asset.point if asset else None
+        result["risk"] = run_risk_model(df, positions, horizons, risk_config, asset_point)
+        result["risk"]["spread_data_available"] = bool(asset_point) and "spread" in df.columns and bool(df["spread"].notna().any())
+
+    return result

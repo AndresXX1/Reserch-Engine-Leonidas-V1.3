@@ -148,10 +148,18 @@ def download_from_mt5(
 
         # Guardar en DB
         asset = db.query(Asset).filter(Asset.symbol == symbol).first()
+        symbol_info = mt5.symbol_info(symbol)
         if not asset:
             asset = Asset(symbol=symbol, name=symbol)
             db.add(asset)
             db.flush()
+
+        # point = valor de 1 punto en precio (ej 0.00001 para EURUSD 5 dígitos).
+        # Sin esto no se puede convertir el spread (que MT5 da en puntos) a un
+        # costo real en precio para el modelo de riesgo.
+        if symbol_info:
+            asset.point = float(symbol_info.point)
+            asset.digits = int(symbol_info.digits)
 
         # Eliminar velas existentes para reimportar limpio
         db.query(Candle).filter(
@@ -161,6 +169,7 @@ def download_from_mt5(
 
         candles = []
         for _, row in df.iterrows():
+            tick_vol = float(row.get("tick_volume", 0))
             candles.append(Candle(
                 asset_id=asset.id,
                 timeframe=timeframe,
@@ -169,7 +178,10 @@ def download_from_mt5(
                 high=float(row["high"]),
                 low=float(row["low"]),
                 close=float(row["close"]),
-                volume=float(row.get("tick_volume", 0)),
+                volume=tick_vol,   # legacy: se sigue llenando igual que antes, no rompe nada existente
+                tick_volume=tick_vol,
+                real_volume=float(row.get("real_volume", 0)),
+                spread=float(row.get("spread", 0)),  # en PUNTOS, tal cual lo da MT5
             ))
 
         db.bulk_save_objects(candles)
@@ -182,6 +194,8 @@ def download_from_mt5(
             "from": str(df["time"].min()),
             "to": str(df["time"].max()),
             "broker": mt5.account_info().company if mt5.account_info() else "Desconocido",
+            "point": asset.point,
+            "spread_captured": "spread" in df.columns,
         }
 
     finally:

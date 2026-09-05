@@ -17,6 +17,27 @@ class ConditionSchema(BaseModel):
     compare_to: Optional[str] = None
 
 
+class RiskConfigSchema(BaseModel):
+    """
+    Config del modelo de riesgo: convierte cada señal en una operación
+    simulada. Ver docstring de risk_engine.py para las decisiones de diseño
+    (misma entrada para todos los horizontes, resolución de conflicto
+    SL/TP, señales vs operaciones ejecutadas, todo expresado en R).
+    """
+    enabled: bool = False
+    direction: str = "long"          # "long" | "short" | "both"
+    initial_capital: float = 10000
+    risk_per_trade_pct: float = 1.0
+    sl_mode: str = "atr"             # "none" | "pct" | "atr"
+    sl_value: float = 1.5            # múltiplo de ATR o % según sl_mode
+    tp_mode: str = "atr"             # "none" | "pct" | "atr"
+    tp_value: float = 2.0
+    use_spread: bool = True
+    commission_pct: float = 0.0      # % del precio de entrada, round-trip
+    slippage_pct: float = 0.0        # ídem
+    allow_overlapping_trades: bool = False
+
+
 class ResearchCreate(BaseModel):
     name: str
     asset_id: int
@@ -27,6 +48,7 @@ class ResearchCreate(BaseModel):
     horizons: List[int]
     mode: str = "event"  # "event" o "occurrence"
     notes: Optional[str] = None
+    risk: Optional[RiskConfigSchema] = None
 
 
 class ResearchOut(BaseModel):
@@ -79,6 +101,7 @@ def run_new_research(data: ResearchCreate, db: Session = Depends(get_db)):
         conditions=conditions_dict,
         horizons=data.horizons,
         mode=data.mode,
+        risk_config=data.risk.model_dump() if data.risk else None,
     )
 
     if "error" in engine_result:

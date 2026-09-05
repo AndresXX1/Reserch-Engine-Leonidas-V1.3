@@ -11,6 +11,9 @@ class Asset(Base):
     id = Column(Integer, primary_key=True, index=True)
     symbol = Column(String(20), unique=True, nullable=False)
     name = Column(String(100))
+    point = Column(Float, nullable=True)     # valor de 1 punto en precio (ej 0.00001 EURUSD, 0.01 XAUUSD)
+                                              # se usa para convertir spread (en puntos, como lo da MT5) a precio real
+    digits = Column(Integer, nullable=True)  # cantidad de decimales del símbolo, informativo
     created_at = Column(DateTime, default=datetime.utcnow)
 
     candles = relationship("Candle", back_populates="asset")
@@ -29,7 +32,11 @@ class Candle(Base):
     high = Column(Float, nullable=False)
     low = Column(Float, nullable=False)
     close = Column(Float, nullable=False)
-    volume = Column(Float, default=0)
+    volume = Column(Float, default=0)          # legacy: se sigue llenando = tick_volume, por compatibilidad
+    tick_volume = Column(Float, nullable=True)  # cantidad de ticks/cambios de precio en la vela (lo que da MT5)
+    real_volume = Column(Float, nullable=True)  # volumen real reportado por el bróker (no todos lo dan)
+    spread = Column(Float, nullable=True)       # spread al cierre de la vela, EN PUNTOS (no en precio) —
+                                                 # convertir a precio con Asset.point antes de usarlo en cálculos
 
     asset = relationship("Asset", back_populates="candles")
 

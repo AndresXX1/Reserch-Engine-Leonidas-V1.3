@@ -1,10 +1,12 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.database import Base, engine
+from app.core.migrations import ensure_schema
 from app.api import assets, research, mt5, calibration
 
-# Crear tablas
+# Crear tablas nuevas + migrar columnas nuevas en tablas existentes
 Base.metadata.create_all(bind=engine)
+ensure_schema(engine)
 
 app = FastAPI(
     title="Leonidas Research Engine",

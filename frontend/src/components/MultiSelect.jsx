@@ -1,14 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react'
 
 /**
- * Select de selección múltiple, colapsado por defecto (en vez de una lista
- * de checkboxes siempre visible). Cierra al hacer click afuera o con Escape.
+ * Select con buscador, colapsado por defecto.
+ *
+ * multiple=true (default): selección múltiple — `selected` es un array,
+ *   `onChange` recibe el array actualizado.
+ * multiple=false: selección única — `selected` es un valor suelto (o ''),
+ *   `onChange` recibe el valor elegido y el dropdown se cierra solo al elegir.
  *
  * options: [{ value, label }]
- * selected: string[] (valores elegidos)
- * onChange: (nuevoArrayDeValores) => void
  */
-export default function MultiSelect({ options, selected, onChange, placeholder = 'Seleccionar…', searchable = true }) {
+export default function MultiSelect({ options, selected, onChange, placeholder = 'Seleccionar…', searchable = true, multiple = true }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const rootRef = useRef(null)
@@ -28,18 +30,26 @@ export default function MultiSelect({ options, selected, onChange, placeholder =
     }
   }, [])
 
-  function toggle(value) {
-    onChange(selected.includes(value) ? selected.filter(v => v !== value) : [...selected, value])
+  const selectedArr = multiple ? selected : (selected !== '' && selected != null ? [selected] : [])
+
+  function pick(value) {
+    if (multiple) {
+      onChange(selectedArr.includes(value) ? selectedArr.filter(v => v !== value) : [...selectedArr, value])
+    } else {
+      onChange(value)
+      setOpen(false)
+      setQuery('')
+    }
   }
 
   function selectAll() { onChange(options.map(o => o.value)) }
-  function clearAll() { onChange([]) }
+  function clearAll() { onChange(multiple ? [] : '') }
 
   const filtered = query
     ? options.filter(o => o.label.toLowerCase().includes(query.toLowerCase()))
     : options
 
-  const selectedLabels = options.filter(o => selected.includes(o.value)).map(o => o.label)
+  const selectedLabels = options.filter(o => selectedArr.includes(o.value)).map(o => o.label)
 
   return (
     <div ref={rootRef} style={{ position: 'relative', fontFamily: 'JetBrains Mono', fontSize: 12 }}>
@@ -49,14 +59,16 @@ export default function MultiSelect({ options, selected, onChange, placeholder =
         style={{
           width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6,
           background: '#0D0F14', border: `1px solid ${open ? '#C8A96E' : '#2A3245'}`,
-          borderRadius: 6, padding: '7px 10px', color: selected.length ? '#E2E8F0' : '#4A5568',
+          borderRadius: 6, padding: '7px 10px', color: selectedArr.length ? '#E2E8F0' : '#4A5568',
           cursor: 'pointer', minHeight: 32,
         }}
       >
         <div style={{ flex: 1, display: 'flex', flexWrap: 'wrap', gap: 4, overflow: 'hidden' }}>
-          {selected.length === 0 ? (
+          {selectedArr.length === 0 ? (
             <span>{placeholder}</span>
-          ) : selected.length <= 3 ? (
+          ) : !multiple ? (
+            <span>{selectedLabels[0]}</span>
+          ) : selectedArr.length <= 3 ? (
             selectedLabels.map(l => (
               <span key={l} style={{
                 background: '#1a2233', color: '#60A5FA', padding: '1px 7px',
@@ -64,7 +76,7 @@ export default function MultiSelect({ options, selected, onChange, placeholder =
               }}>{l}</span>
             ))
           ) : (
-            <span style={{ color: '#60A5FA' }}>{selected.length} seleccionados</span>
+            <span style={{ color: '#60A5FA' }}>{selectedArr.length} seleccionados</span>
           )}
         </div>
         <span style={{ color: '#4A5568', fontSize: 10, flexShrink: 0 }}>{open ? '▲' : '▼'}</span>
@@ -90,27 +102,29 @@ export default function MultiSelect({ options, selected, onChange, placeholder =
             />
           )}
 
-          <div style={{ display: 'flex', gap: 10, padding: '0 10px 6px', borderBottom: '1px solid #1E2535' }}>
-            <button type="button" onClick={selectAll}
-              style={{ background: 'none', border: 'none', color: '#60A5FA', fontSize: 10.5, cursor: 'pointer', padding: 0 }}>
-              Todos
-            </button>
-            <button type="button" onClick={clearAll}
-              style={{ background: 'none', border: 'none', color: '#4A5568', fontSize: 10.5, cursor: 'pointer', padding: 0 }}>
-              Ninguno
-            </button>
-          </div>
+          {multiple && (
+            <div style={{ display: 'flex', gap: 10, padding: '0 10px 6px', borderBottom: '1px solid #1E2535' }}>
+              <button type="button" onClick={selectAll}
+                style={{ background: 'none', border: 'none', color: '#60A5FA', fontSize: 10.5, cursor: 'pointer', padding: 0 }}>
+                Todos
+              </button>
+              <button type="button" onClick={clearAll}
+                style={{ background: 'none', border: 'none', color: '#4A5568', fontSize: 10.5, cursor: 'pointer', padding: 0 }}>
+                Ninguno
+              </button>
+            </div>
+          )}
 
           <div style={{ overflow: 'auto', padding: 4 }}>
             {filtered.length === 0 ? (
               <div style={{ color: '#4A5568', fontSize: 11.5, padding: '8px 10px' }}>Sin resultados.</div>
             ) : (
               filtered.map(o => {
-                const active = selected.includes(o.value)
+                const active = selectedArr.includes(o.value)
                 return (
                   <div
                     key={o.value}
-                    onClick={() => toggle(o.value)}
+                    onClick={() => pick(o.value)}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px',
                       borderRadius: 4, cursor: 'pointer', fontSize: 12,
@@ -121,7 +135,7 @@ export default function MultiSelect({ options, selected, onChange, placeholder =
                     onMouseLeave={e => { if (!active) e.currentTarget.style.background = 'transparent' }}
                   >
                     <span style={{
-                      width: 14, height: 14, borderRadius: 3, flexShrink: 0,
+                      width: 14, height: 14, borderRadius: multiple ? 3 : '50%', flexShrink: 0,
                       border: `1px solid ${active ? '#60A5FA' : '#3A4358'}`,
                       background: active ? '#60A5FA' : 'transparent',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',

@@ -109,6 +109,57 @@ Los resultados muestran, para cada horizonte:
 
 ---
 
+## Modelo de riesgo
+
+Los outcomes en % de `research_engine` miden solo movimiento de precio.
+El modelo de riesgo va un paso más allá: convierte cada evento en una
+**operación simulada** (misma entrada que ya se usaba, `open[t+1]`) con
+SL, TP y costos reales, y expresa el resultado en **R-múltiplos**
+(riesgo definido por la distancia al stop) en vez de en % o en moneda —
+así no hace falta modelar tamaño de lote/valor de pip por instrumento.
+
+Decisiones de diseño (ver docstring de `risk_engine.py` para el detalle):
+
+- **Misma entrada, todos los horizontes**: se simula un solo camino de
+  precio por evento; en cada horizonte se reporta el estado de esa misma
+  operación en ese punto (cerrada por SL/TP si ya se activó antes, o
+  marcada a mercado si sigue abierta).
+- **Conflicto SL/TP en la misma vela**: sin datos de tick no se puede
+  saber cuál se tocó primero — se asume el escenario conservador (SL
+  primero).
+- **Señales detectadas vs. operaciones ejecutadas**: por defecto, una
+  señal nueva no abre operación si la anterior sigue abierta.
+- **Costos reales**: usa el spread histórico de MT5 (ver más abajo),
+  más comisión y slippage configurables.
+
+**Requisito de datos**: el spread y el `point` del símbolo (para convertir
+el spread de puntos a precio) recién se guardan a partir de esta versión.
+Los activos descargados antes no lo tienen — hay que volver a descargarlos
+desde MT5 para que el modelo de riesgo pueda aplicar costos reales
+(si no hay `point`/`spread` disponibles, corre igual pero sin ese costo,
+y lo avisa explícitamente en el resultado con `spread_data_available`).
+
+Se activa opcionalmente al correr una investigación, mandando un objeto
+`risk` en `POST /api/research/run`:
+
+```json
+{
+  "risk": {
+    "enabled": true,
+    "direction": "long",
+    "initial_capital": 10000,
+    "risk_per_trade_pct": 1.0,
+    "sl_mode": "atr", "sl_value": 1.5,
+    "tp_mode": "atr", "tp_value": 2.0,
+    "use_spread": true,
+    "commission_pct": 0.0, "slippage_pct": 0.0,
+    "allow_overlapping_trades": false
+  }
+}
+```
+
+---
+
 ## Calibración
 
 [#calibración](#calibración)
